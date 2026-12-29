@@ -10,7 +10,7 @@ mkdir -p "$scratch/shared" "$scratch/user"
 # Deploy the three fourteen-key schemas with their production rules and shared dictionary.
 schemas=(rime_frost_14key rime_frost_double_pinyin_14key rime_frost_double_pinyin_flypy_14key)
 for schema in "${schemas[@]}"; do
-  grep -Eq "^[[:space:]]*- schema: ${schema}([[:space:]]|$)" "$root/default.yaml"
+  [[ -f "$root/$schema.schema.yaml" ]]
   cp "$root/$schema.schema.yaml" "$scratch/shared/"
 done
 cp "$root"/{default.yaml,rime_frost.schema.yaml,rime_frost_double_pinyin.schema.yaml,rime_frost_double_pinyin_flypy.schema.yaml,rime_frost.dict.yaml,essay.txt,symbols_v.yaml} "$scratch/shared/"
@@ -21,6 +21,7 @@ cp -R "$root"/{cn_dicts,cn_dicts_cell} "$scratch/shared/"
 } > "$scratch/user/default.custom.yaml"
 # Use the actual fourteen-key keycodes, not the unfurled double-pinyin spelling.
 cp "$root/custom_phrase.txt" "$scratch/user/"
+cp "$root/zh-moqi.gram" "$scratch/user/"
 printf '\n十四键短语测试\t%s\t100\n' bugao bugj bugc >> "$scratch/user/custom_phrase.txt"
 
 "${CXX:-c++}" -std=c++11 "$root/others/test/frost_14key_smoke_test.cc" \

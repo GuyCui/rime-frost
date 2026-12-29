@@ -6,10 +6,7 @@
 # 双拼之间主要就是 speller/algebra 和 translator/preedit_format 这里有区别。
 #
 
-# 目前配置中有个别功能仍然是全拼拼写，不能自动适配，所以需要手动修改一下：
-# - 英文中部分符号的派生规则：在英文方案文件 melt_eng.schema.yaml > speller > algebra 修改为对应的双拼拼写运算
-# - 部件拆字的拼写规则：在部件拆字方案 radical_pinyin.schema.yaml > speller > algebra 修改为对应的双拼拼写运算
-# 打个补丁一劳永逸，补丁写法参考 [常见问题](https://github.com/iDvel/rime-ice/issues/133)
+# 英文和部件反查依赖的默认派生规则已固定为小鹤双拼。
 
 
 # 方案说明
@@ -36,6 +33,11 @@ schema:
 switches:
   - name: ascii_mode
     states: [ 中文, 英文 ]
+  # 供 Hamster3 Schema v2 皮肤读取的通用双拼提示状态。
+  # flypy_hint 由 hint_cycle 的 legacy_option 同步，兼容旧版万象皮肤。
+  - name: double_pinyin_hint
+    reset: 0
+    states: [ 韵母提示关, 韵母提示开 ]
   - name: traditionalization
     states: [ 简体, 繁体 ]
   - name: full_shape
@@ -62,6 +64,7 @@ switches:
 # 输入引擎
 engine:
   processors:
+    - lua_processor@*hint_cycle            # 通用双拼动态提示，写 double_pinyin_hint
     - lua_processor@*select_character          # 以词定字
     - ascii_composer
     - lua_processor@*aux_lookup_filter*char_processor  # 逐字辅筛
@@ -215,40 +218,11 @@ translator:
   comment_format:               # 标记拼音注释，供 corrector.lua 做判断用
     - xform/^/［/
     - xform/$/］/
-  preedit_format:               # preedit_format 影响到输入框的显示和“Shift+回车”上屏的字符
-    - xform/([bpmfdtnljqx])n/$1iao/
-    - xform/(\w)g/$1eng/
-    - xform/(\w)q/$1iu/
-    - xform/(\w)w/$1ei/
-    - xform/([dtnlgkhjqxyvuirzcs])r/$1uan/
-    - xform/(\w)t/$1ve/
-    - xform/(\w)y/$1un/
-    - xform/([dtnlgkhvuirzcs])o/$1uo/
-    - xform/(\w)p/$1ie/
-    - xform/([jqx])s/$1iong/
-    - xform/(\w)s/$1ong/
-    - xform/(\w)d/$1ai/
-    - xform/(\w)f/$1en/
-    - xform/(\w)h/$1ang/
-    - xform/(\w)j/$1an/
-    - xform/([gkhvuirzcs])k/$1uai/
-    - xform/(\w)k/$1ing/
-    - xform/([jqxnlb])l/$1iang/
-    - xform/(\w)l/$1uang/
-    - xform/(\w)z/$1ou/
-    - xform/([gkhvuirzcs])x/$1ua/
-    - xform/(\w)x/$1ia/
-    - xform/(\w)c/$1ao/
-    - xform/([dtgkhvuirzcs])v/$1ui/
-    - xform/(\w)b/$1in/
-    - xform/(\w)m/$1ian/
-    - xform/([aoe])\1(\w)/$1$2/
-    - "xform/(^|[ '])v/$1zh/"
-    - "xform/(^|[ '])i/$1ch/"
-    - "xform/(^|[ '])u/$1sh/"
-    - xform/([jqxy])v/$1u/
-    - xform/([nl])v/$1ü/
-    - xform/ü/v/  # ü 显示为 v
+  # 仅移除音节间的自动空格，预编辑区保留连续小鹤码（例如 nihc），不展开成 nihao。
+  # speller.delimiter 仍保留内部音节分界；手工输入的单引号仍可用于消歧。
+  # Shift+Enter 提交原始编码时也会得到连续小鹤码；候选读音注释不受影响。
+  preedit_format:
+    - "xform/[ ]+//"
 
 
 # 次翻译器，英文
@@ -373,7 +347,16 @@ recognizer:
     unicode: "^U[a-f0-9]+"              # 脚本将自动获取第 2 个字符 U 作为触发前缀，响应 lua_translator@*unicode，输出 Unicode 字符
     number: "^R[0-9]+[.]?[0-9]*"        # 脚本将自动获取第 2 个字符 R 作为触发前缀，响应 lua_translator@*number_translator，数字金额大写
     gregorian_to_lunar: "^N[0-9]{1,8}"  # 脚本将自动获取第 2 个字符 N 作为触发前缀，响应 lua_translator@*lunar，公历转农历，输入 N20240115 得到「二〇二三年腊月初五」
-    calculator: "^V.*$"                 #计算器功能引导
+    calculator: "^V.*$"                 # 仅大写 V 进入计算器，避免吞掉小鹤 v 声母
+
+# 皮肤计算器入口显式使用 V；calculator.lua 也接受小写 v。
+calculator:
+  trigger: V
+
+# 舒服皮肤的双拼动态提示：保留旧版万象 flypy_hint 兼容别的皮肤。
+hint_cycle:
+  option: double_pinyin_hint
+  legacy_option: flypy_hint
 
 # 从 default 继承快捷键
 key_binder:
