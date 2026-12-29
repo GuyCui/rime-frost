@@ -26,6 +26,23 @@
 
 当前默认 `schema_list` 只启用 26 键白霜小鹤双拼（`rime_frost_double_pinyin_flypy`）。完整源码中保留的其它 schema 文件不会出现在默认方案选单；若自行把其它方案加回 `schema_list`，还必须给 `melt_eng` 和 `radical_pinyin` 的 `speller/algebra` 写与目标方案匹配的 custom patch，否则英文和部件反查仍会按小鹤双拼规则处理。
 
+### Hamster3 26 键包的后续更新
+
+更新上游词库或方案后，不要直接把整个仓库重新压缩。使用白名单构建器：
+
+```bash
+git pull --ff-only
+python3 scripts/build_flypy_package.py \
+  --preserve-from "/path/to/旧的白霜小鹤双拼方案包.zip" \
+  --output dist/白霜小鹤双拼方案包.zip
+```
+
+构建器从 `rime_frost_double_pinyin_flypy` 的实际依赖闭包读取词库、英文/拆字/辅码、Lua 和 OpenCC，自动重施本仓库的 Flypy algebra、raw 预编辑和动态提示补丁。全拼、其它双拼、14 键、T9、笔画、五笔、注音、仓颉及其专属文件不在白名单中，即使上游重新加入也不会进入包。
+
+为避免移动端系统字体把极少数扩展区汉字渲染成方框问号，精简包默认排除按需扩展表 `cn_dicts/GB18030-2022.dict.yaml`。8105、41448 和细胞词库仍保留；如果需要极生僻扩展字，可在完整 Rime 环境单独启用该表并准备覆盖对应 Unicode 字形的字体。
+
+`--preserve-from` 只会读取明确允许保留的用户文件，当前是 `custom_phrase.txt`；不会把旧 ZIP 中的其它文件带回来。每次更新后把新 ZIP 替换到 Hamster3 的 `RimeUserData`，重新部署即可。
+
 - 符号 /fh 更多符号详见 <https://github.com/gaboolic/rime-frost/blob/master/symbols_v.yaml>
 - 带调韵母 /a /e /u 等
 - 日期/时间 `date`、`time`、`week`、`datetime`、`timestamp`；农历 `lunar`，公历转农历 `NYYYYMMDD`
