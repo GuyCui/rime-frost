@@ -123,12 +123,6 @@ function M.init(env)
         U = true,
         N = true,
         uU = true,
-        date = true,
-        time = true,
-        week = true,
-        datetime = true,
-        timestamp = true,
-        lunar = true,
     }
     local cfg = env.engine and env.engine.schema and env.engine.schema.config
     if cfg then
@@ -138,10 +132,10 @@ function M.init(env)
         if ok_legacy and legacy and legacy ~= "" then env.legacy_option = legacy end
         for _, path in ipairs({
             "date_translator/date",
-            "date_translator/time",
             "date_translator/week",
             "date_translator/datetime",
             "date_translator/timestamp",
+            "date_translator/jq",
             "lunar",
         }) do
             local ok_special, value = pcall(function() return cfg:get_string(path) end)

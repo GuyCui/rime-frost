@@ -22,7 +22,8 @@ local SOLAR_TERM_OFFSETS = {
 }
 local SOLAR_BASE_EPOCH = -2208578100 -- 1900-01-05 18:05 UTC = 东八区 02:05
 
-local function solar_terms(year)
+local function solar_terms(year, cache)
+    if cache and cache[year] then return cache[year] end
     local terms = {}
     for i = 1, #SOLAR_TERM_NAMES do
         -- Rime 的 Lua 运行时要求 os.date 的时间戳为整数。
@@ -40,6 +41,7 @@ local function solar_terms(year)
             timestamp = timestamp,
         }
     end
+    if cache then cache[year] = terms end
     return terms
 end
 
@@ -49,9 +51,9 @@ local function ymd_to_day(ymd)
     return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 12 })
 end
 
-local function day_diff(ymd)
+local function day_diff(ymd, today)
     local a = ymd_to_day(ymd)
-    local b = ymd_to_day(os.date('%Y%m%d'))
+    local b = today or ymd_to_day(os.date('%Y%m%d'))
     if not a or not b then return 0 end
     return math.floor((a - b) / 86400 + 0.5)
 end
@@ -66,6 +68,7 @@ function M.init(env)
     env.datetime = config:get_string(env.name_space .. '/datetime') or '/sj'
     env.timestamp = config:get_string(env.name_space .. '/timestamp') or '/ts'
     env.jq = config:get_string(env.name_space .. '/jq') or '/jq'
+    env.solar_cache = {}
 end
 
 function M.func(input, seg, env)
@@ -92,9 +95,13 @@ function M.func(input, seg, env)
 
     elseif input == env.jq then
         local year = tonumber(os.date('%Y'))
-        local terms = solar_terms(year)
+        local terms = solar_terms(year, env.solar_cache)
+        local today = ymd_to_day(os.date('%Y%m%d'))
+        for _, term in ipairs(terms) do
+            term.diff = day_diff(term.ymd, today)
+        end
         table.sort(terms, function(a, b)
-            local da, db = day_diff(a.ymd), day_diff(b.ymd)
+            local da, db = a.diff, b.diff
             local ra = da == 0 and 0 or (da > 0 and 1 or 2)
             local rb = db == 0 and 0 or (db > 0 and 1 or 2)
             if ra ~= rb then return ra < rb end
@@ -102,7 +109,7 @@ function M.func(input, seg, env)
             return a.timestamp < b.timestamp -- 未来：由近到远
         end)
         for _, term in ipairs(terms) do
-            local diff = day_diff(term.ymd)
+            local diff = term.diff
             local comment
             if diff == 0 then
                 comment = '〔今天〕'

@@ -426,10 +426,6 @@ def build(source: Path, output: Path, preserve: Path | None) -> None:
         copy_import_tables(source, stage, "melt_eng.dict.yaml", dict_seen)
         copy_file(source, stage, "en_dicts/cn_en_flypy.txt")
 
-        # Local runtime patch is versioned in the checkout, so it survives
-        # upstream pulls and is included on every rebuild.
-        copy_file(source, stage, "lua/hint_cycle.lua")
-
         # Apply deterministic local patches after copying upstream files.
         write_text(stage, "default.yaml", patch_default(read_text(source, "default.yaml")))
         target_schema = patch_target_schema(read_text(source, TARGET_SCHEMA))
