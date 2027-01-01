@@ -63,6 +63,11 @@
 --   而 极=mj、季=hz 不匹配 `n`。
 
 local M = {}
+local aux_caches = {}
+local aux_instance_counts = {}
+local comment_filter = {}
+local load_aux_table
+M.comment_filter = comment_filter
 
 -- 空串表示未启用，"!" 表示逐字模式正等待辅码。辅码不写进 ctx.input，
 -- 因此原生部分候选可以只消耗自己的音节，Rime 也能按纯音码学习整词。
@@ -149,6 +154,61 @@ local function pass_through(input)
     end
 end
 
+local function aux_code_for_text(aux_table, text)
+    local codes = {}
+    for _, codepoint in utf8.codes(text) do
+        if not ((codepoint >= 0x3400 and codepoint <= 0x4DBF)
+            or (codepoint >= 0x4E00 and codepoint <= 0x9FFF)
+            or (codepoint >= 0x20000 and codepoint <= 0x323AF)) then
+            return nil
+        end
+        local ch = utf8.char(codepoint)
+        local value = aux_table[ch]
+        if not value then
+            return nil
+        end
+        if type(value) == "table" then
+            value = table.concat(value, "/")
+        end
+        codes[#codes + 1] = value
+    end
+    if #codes == 0 then return nil end
+    return table.concat(codes, " ")
+end
+
+function comment_filter.init(env)
+    local dir = rime_api.get_user_data_dir()
+    local shared = rime_api.get_shared_data_dir and rime_api.get_shared_data_dir() or ""
+    env.aux_cache_key = dir .. '\0' .. shared
+    aux_instance_counts[env.aux_cache_key] = (aux_instance_counts[env.aux_cache_key] or 0) + 1
+end
+
+function comment_filter.fini(env)
+    local count = (aux_instance_counts[env.aux_cache_key] or 1) - 1
+    aux_instance_counts[env.aux_cache_key] = count
+    if count <= 0 then
+        aux_instance_counts[env.aux_cache_key] = nil
+        aux_caches[env.aux_cache_key] = nil
+    end
+end
+
+function comment_filter.func(input, env)
+    if not env.engine.context:get_option("aux_hint") then
+        pass_through(input)
+        return
+    end
+    local aux_table = load_aux_table(env)
+    for cand in input:iter() do
+        local code = aux_code_for_text(aux_table, cand.text or "")
+        if code then
+            local suffix = " 〔" .. code .. "〕"
+            local comment = cand.comment or ""
+            cand.comment = comment .. suffix
+        end
+        yield(cand)
+    end
+end
+
 -- 延迟加载墨奇辅助码表。
 --
 -- 文件格式：
@@ -158,9 +218,10 @@ end
 --   嫉=nu
 --
 -- 读取结果会缓存在模块表上；普通输入没有触发键时不会加载码表。
-local function load_aux_table()
-    if M.aux_table then
-        return M.aux_table
+load_aux_table = function(env)
+    local cache = aux_caches[env.aux_cache_key]
+    if cache then
+        return cache
     end
 
     local aux_table = {}
@@ -169,7 +230,7 @@ local function load_aux_table()
         file = io.open(rime_api.get_shared_data_dir() .. "/lua/aux_code/moqi_aux_code.txt", "r")
     end
     if not file then
-        M.aux_table = aux_table
+        aux_caches[env.aux_cache_key] = aux_table
         return aux_table
     end
 
@@ -189,7 +250,7 @@ local function load_aux_table()
     end
     file:close()
 
-    M.aux_table = aux_table
+    aux_caches[env.aux_cache_key] = aux_table
     return aux_table
 end
 
@@ -346,7 +407,13 @@ end
 function M.init(env)
     local config = env.engine.schema.config
     env.trigger_key = config:get_string("frost_aux_filter/trigger_key") or "`"
-
+    local dir = rime_api.get_user_data_dir()
+    local shared = rime_api.get_shared_data_dir and rime_api.get_shared_data_dir() or ""
+    env.aux_cache_key = dir .. '\0' .. shared
+    if not env._aux_cache_registered then
+        aux_instance_counts[env.aux_cache_key] = (aux_instance_counts[env.aux_cache_key] or 0) + 1
+        env._aux_cache_registered = true
+    end
     -- 从辅码筛选输入中选词后，Rime 的 ctx.input 里仍然保留原始触发后缀
     -- （例如 `n）。提交前先移除它，否则辅码字母可能残留在 composition 中，
     -- 用户也可能需要再按一次空格。
@@ -369,6 +436,15 @@ function M.fini(env)
     if env.notifier then
         env.notifier:disconnect()
     end
+    if env._aux_cache_registered then
+        local count = (aux_instance_counts[env.aux_cache_key] or 1) - 1
+        aux_instance_counts[env.aux_cache_key] = count
+        env._aux_cache_registered = false
+        if count <= 0 then
+            aux_instance_counts[env.aux_cache_key] = nil
+            aux_caches[env.aux_cache_key] = nil
+        end
+    end
 end
 
 function M.tags_match(seg, env)
@@ -383,7 +459,7 @@ function M.func(input, env)
     local context = env.engine.context
     local char_aux = context:get_property(char_aux_property)
     if char_aux ~= "" and char_aux ~= waiting then
-        local aux_table = load_aux_table()
+        local aux_table = load_aux_table(env)
         for cand in input:iter() do
             if (cand.type == "phrase" or cand.type == "user_phrase") and utf8.len(cand.text) == 1
                 and char_matches_prefix(aux_table, cand.text, char_aux) then
@@ -398,6 +474,11 @@ function M.func(input, env)
     -- 但不会加载辅码表，也不会扫描候选文本。
     local trigger_pos = input_code:find(env.trigger_key, 1, true)
     if not trigger_pos then
+        -- 辅码输入结束后，下一次普通输入释放本模块缓存；
+        -- 多实例时保留共享表，避免另一个实例正在使用时被误清空。
+        if (aux_instance_counts[env.aux_cache_key] or 1) <= 1 then
+            aux_caches[env.aux_cache_key] = nil
+        end
         pass_through(input)
         return
     end
@@ -409,7 +490,7 @@ function M.func(input, env)
         return
     end
 
-    local aux_table = load_aux_table()
+    local aux_table = load_aux_table(env)
     local next_candidate, state, cursor = input:iter()
     local candidates = {}
     local first_chars, width, remaining

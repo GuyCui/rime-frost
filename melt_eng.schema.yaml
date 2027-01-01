@@ -1,10 +1,10 @@
-﻿# Rime schema
+# Rime schema
 # vim: set sw=2 sts=2 et:
 # encoding: utf-8
 #
 # 复制自 https://github.com/tumuyan/rime-melt，修改了拼写派生
 # 感谢 @[Mirtle](https://github.com/mirtlecn) 贡献的极其好用的拼写派生
-# 全拼和各个双拼有部分拼写规则不通用，请将 speller/algebra 指向对应方案的规则
+# 当前精简配置只启用白霜小鹤双拼，英文拼写规则默认使用 algebra_flypy。
 
 schema:
   schema_id: melt_eng
@@ -46,9 +46,7 @@ speller:
   alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
   delimiter: " '"
   algebra:
-    # 根据当前所用拼音方案选择 __include 的值
-    # 如果要在补丁中（melt_eng.custom.yaml）修改 algebra 以适配双拼，请参考 [常见问题](https://github.com/iDvel/rime-ice/issues/133)
-    __include: melt_eng_algebra:/algebra_rime_frost         # 全拼
+    __include: melt_eng_algebra:/algebra_flypy              # 白霜小鹤双拼
     # __include: melt_eng_algebra:/algebra_double_pinyin  # 自然码双拼
     # __include: melt_eng_algebra:/algebra_flypy          # 小鹤双拼
     # __include: melt_eng_algebra:/algebra_mspy           # 微软双拼
@@ -69,15 +67,16 @@ punctuator:
 recognizer:
   import_preset: default
 
-# 兼容已有的外部引用；本方案及新补丁应直接引用独立规则文件。
+# 仅提供当前精简配置需要的小鹤双拼派生规则。
+algebra_flypy:
+  __include: melt_eng_algebra:/algebra_flypy
+# 兼容已有的外部引用；其它双拼方案重新加入时可通过 custom patch 切换。
 algebra_common:
   __include: melt_eng_algebra_common:/algebra_common
 algebra_rime_frost:
   __include: melt_eng_algebra:/algebra_rime_frost
 algebra_double_pinyin:
   __include: melt_eng_algebra:/algebra_double_pinyin
-algebra_flypy:
-  __include: melt_eng_algebra:/algebra_flypy
 algebra_mspy:
   __include: melt_eng_algebra:/algebra_mspy
 algebra_sogou:

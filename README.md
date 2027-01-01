@@ -24,14 +24,31 @@
 
 使用方法基本同雾凇拼音，微调了一些触发指令，加入了 lua 辅助码的支持。辅助码是可选项，按下 `` ` `` 开启，不影响正常打字。
 
-默认方案是全拼，可以切换输入方案，也支持自然码双拼、小鹤双拼、微软双拼、搜狗双拼等双拼方案。
+当前默认 `schema_list` 只启用 26 键白霜小鹤双拼（`rime_frost_double_pinyin_flypy`）。完整源码中保留的其它 schema 文件不会出现在默认方案选单；若自行把其它方案加回 `schema_list`，还必须给 `melt_eng` 和 `radical_pinyin` 的 `speller/algebra` 写与目标方案匹配的 custom patch，否则英文和部件反查仍会按小鹤双拼规则处理。
+
+### Hamster3 26 键包的后续更新
+
+更新上游词库或方案后，不要直接把整个仓库重新压缩。使用白名单构建器：
+
+```bash
+git pull --ff-only
+python3 scripts/build_flypy_package.py \
+  --preserve-from "/path/to/旧的白霜小鹤双拼方案包.zip" \
+  --output dist/白霜小鹤双拼方案包.zip
+```
+
+构建器从 `rime_frost_double_pinyin_flypy` 的实际依赖闭包读取词库、英文/拆字/辅码、Lua 和 OpenCC，自动重施本仓库的 Flypy algebra、raw 预编辑和动态提示补丁。全拼、其它双拼、14 键、T9、笔画、五笔、注音、仓颉及其专属文件不在白名单中，即使上游重新加入也不会进入包。
+
+为避免移动端系统字体把极少数扩展区汉字渲染成方框问号，精简包默认排除按需扩展表 `cn_dicts/GB18030-2022.dict.yaml`。8105、41448 和细胞词库仍保留；如果需要极生僻扩展字，可在完整 Rime 环境单独启用该表并准备覆盖对应 Unicode 字形的字体。
+
+`--preserve-from` 只会读取明确允许保留的用户文件，当前是 `custom_phrase.txt`；不会把旧 ZIP 中的其它文件带回来。每次更新后把新 ZIP 替换到 Hamster3 的 `RimeUserData`，重新部署即可。
 
 - 符号 /fh 更多符号详见 <https://github.com/gaboolic/rime-frost/blob/master/symbols_v.yaml>
 - 带调韵母 /a /e /u 等
-- 日期与时间 rq sj xq dt ts
+- 日期/时间 `date`、`time`、`week`、`datetime`、`timestamp`；农历 `lunar`，公历转农历 `NYYYYMMDD`
 - 开启句中任意辅助码 ` 使用说明：[句中任意辅助码](/lua/aux_lookup_filter.lua)  拆分说明：[墨奇辅助码拆分说明](https://moqiyinxing.chunqiujinjing.com/index/mo-qi-yin-xing-shuo-ming/fu-zhu-ma-shuo-ming/mo-qi-ma-chai-fen-shuo-ming)
   ![alt text](others/img/input-liuxingyusamantianji.gif)
-- **逐字辅筛**：先打完整拼音，再按两次反引号。比如输入 ``` liyi``w ```，选「立」后不立即上屏；直接按 `c` 再选「艺」，最后一起上屏「立艺」。每字可加一到两位辅码，退格先删辅码，再退出逐字模式。单反引号的整句辅筛不变。
+- **逐字辅筛**：先打完整小鹤双拼码，再按两次反引号。比如输入 ``` liyi``w ```，选「立」后不立即上屏；直接按 `c` 再选「艺」，最后一起上屏「立艺」。每字可加一到两位辅码，退格先删辅码，再退出逐字模式。单反引号的整句辅筛不变。
 - 部件拆字反查 uU
 - unicode字符 U
 - 数字金额大写 R
@@ -47,9 +64,9 @@ patch:
 
 重新部署后用反引号加波浪号进入逐字模式。首键须是能进入当前组字缓冲的标点（默认可用反引号）。设为 `""` 可禁用逐字模式，不影响单反引号。
 
-### 十四键全拼
+### 可选十四键方案（完整源码保留）
 
-重新部署后，在方案选单中选择 **白霜十四键**（`rime_frost_14key`）。按全拼逐字母输入，同一组的字母共用一个键。方案复用白霜全拼词库，候选注释显示实际拼音，便于区分同码候选。例如 `bugao` 可选「你好」，`zu'ab` 可选「西安」。ASCII 单引号 `'` 可显式分隔音节，不确认候选或上屏。
+如果你使用完整源码并把 `rime_frost_14key` 加入 `schema_list`，可在方案选单选择 **白霜十四键**。精简 Hamster3 包默认不列出十四键方案。按全拼逐字母输入，同一组的字母共用一个键。方案复用白霜全拼词库，候选注释显示实际拼音，便于区分同码候选。例如 `bugao` 可选「你好」，`zu'ab` 可选「西安」。ASCII 单引号 `'` 可显式分隔音节，不确认候选或上屏。
 
 | 前端按键标签 | 发送给 Rime 的 ASCII 键码 |
 | --- | --- |
@@ -60,11 +77,15 @@ patch:
 
 **前端集成：** 键盘由前端绘制，直接发送表中的键码，不需要在前端枚举拼音。原始输入是键码，预编辑可能显示 Rime 自动插入的音节间隔；候选注释可用来显示该候选的实际拼音。方案不继承二十六键的英文混输、拆字反查和辅码触发器。如已自定义 `schema_list`，追加 `- schema: rime_frost_14key` 后重新部署。
 
-### 十四键双拼
+### 可选十四键双拼（完整源码保留）
 
-自然码和小鹤双拼也可以使用上表的键位。重新部署后，分别选择 **白霜自然码双拼·十四键**（`rime_frost_double_pinyin_14key`）或 **白霜小鹤双拼·十四键**（`rime_frost_double_pinyin_flypy_14key`）。每个音节仍用两键；例如「你好」在自然码下按 `BN UI GH JK`，在小鹤下按 `BN UI GH CV`。两个方案分别复用原双拼拼写规则与白霜词库，保留候选的实际拼音注释和单引号分词，与原二十六键方案并存。
+自然码和小鹤双拼也可以使用上表的键位。完整源码需先把 `rime_frost_double_pinyin_14key` 或 `rime_frost_double_pinyin_flypy_14key` 加入 `schema_list`，再选择对应方案。每个音节仍用两键；例如「你好」在自然码下按 `BN UI GH JK`，在小鹤下按 `BN UI GH CV`。两个方案分别复用原双拼拼写规则与白霜词库，保留候选的实际拼音注释和单引号分词，与原二十六键方案并存。
 
 在 Linux 上安装 C++ 编译器和 librime 开发包后，可运行 `bash others/test/frost_14key_smoke.sh` 检查十四键全拼和两种双拼。
+
+### 小鹤双拼预编辑显示
+
+预编辑区显示连续原始小鹤码，例如 `nihc`，不展开成全拼 `nihao`，也不插入自动音节空格；手工单引号仍可用于分隔。候选注释和纠错配置保持原样。
 
 ### 自定义短语
 

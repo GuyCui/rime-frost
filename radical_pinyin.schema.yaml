@@ -34,8 +34,7 @@ speller:
   alphabet: "abcdefghijklmnopqrstuvwxyz;"
   delimiter: " '"
   algebra:
-    # 根据当前所用拼音方案选择 __include 的值
-    __include: radical_pinyin_algebra:/algebra_pinyin           # 全拼
+    __include: radical_pinyin_algebra:/algebra_flypy            # 白霜小鹤双拼
     # __include: radical_pinyin_algebra:/algebra_double_pinyin  # 自然码双拼
     # __include: radical_pinyin_algebra:/algebra_flypy          # 小鹤双拼
     # __include: radical_pinyin_algebra:/algebra_mspy           # 微软双拼
@@ -47,13 +46,14 @@ translator:
   dictionary: radical_pinyin
   enable_user_dict: false
 
-# 兼容已有的外部引用；本方案及新补丁应直接引用独立规则文件。
+# 仅提供当前精简配置需要的小鹤双拼部件反查规则。
+algebra_flypy:
+  __include: radical_pinyin_algebra:/algebra_flypy
+# 兼容已有的外部引用；其它双拼方案重新加入时可通过 custom patch 切换。
 algebra_pinyin:
   __include: radical_pinyin_algebra:/algebra_pinyin
 algebra_double_pinyin:
   __include: radical_pinyin_algebra:/algebra_double_pinyin
-algebra_flypy:
-  __include: radical_pinyin_algebra:/algebra_flypy
 algebra_mspy:
   __include: radical_pinyin_algebra:/algebra_mspy
 algebra_sogou:

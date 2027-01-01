@@ -47,8 +47,8 @@ function M.init(env)
         env.delimiter = delimiter:sub(1,1)
     end
     env.name_space = env.name_space:gsub('^*', '')
-    M.style = config:get_string(env.name_space) or '{comment}'
-    M.corrections = load_corrections()
+    env.style = config:get_string(env.name_space) or '{comment}'
+    env.corrections = load_corrections()
 end
 
 function M.func(input, env)
@@ -60,7 +60,7 @@ function M.func(input, env)
             if env.delimiter then
                 correction_pinyin = correction_pinyin:gsub(env.delimiter,' ')
             end
-            local corrections = M.corrections[correction_pinyin]
+            local corrections = env.corrections[correction_pinyin]
             local correction_comment
             if corrections then
                 for i = #corrections, 1, -1 do
@@ -72,10 +72,10 @@ function M.func(input, env)
                 end
             end
             if correction_comment then
-                cand:get_genuine().comment = string.gsub(M.style, "{comment}", correction_comment)
+                cand:get_genuine().comment = string.gsub(env.style, "{comment}", correction_comment)
             else
                 if env.keep_comment then
-                    cand:get_genuine().comment = string.gsub(M.style, "{comment}", pinyin)
+                    cand:get_genuine().comment = string.gsub(env.style, "{comment}", pinyin)
                 else
                     cand:get_genuine().comment = ""
                 end

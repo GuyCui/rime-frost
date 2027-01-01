@@ -508,6 +508,12 @@ end
 -- 农历
 -- 从 lunar: nl 获取农历触发关键字（双拼默认为 lunar）
 -- 从 recognizer/patterns/gregorian_to_lunar 获取第 2 个字符作为公历转农历的触发前缀，默认为 N
+local function yield_cand(seg, text)
+    local cand = Candidate('', seg.start, seg._end, text, '')
+    cand.quality = 1000000
+    yield(cand)
+end
+
 local function translator(input, seg, env)
     env.lunar_key_word = env.lunar_key_word or
         (env.engine.schema.config:get_string(env.name_space:gsub('^*', '')) or 'nl')
@@ -526,17 +532,13 @@ local function translator(input, seg, env)
     end
 
     local date1, date2, date3 = Date2LunarDate(gregorian)
-    for _, text in ipairs(date1 and { date2, date1, date3 } or { "无效日期" }) do
-        local cand = Candidate("", seg.start, seg._end, text, "")
-        cand.quality = 999
-        yield(cand)
+    if date1 then
+        yield_cand(seg, date2)
+        yield_cand(seg, date1)
+        yield_cand(seg, date3)
+    else
+        yield_cand(seg, "无效日期")
     end
-end
-
-local function yield_cand(seg, text)
-    local cand = Candidate('', seg.start, seg._end, text, '')
-    cand.quality = 1000000
-    yield(cand)
 end
 
 return translator
