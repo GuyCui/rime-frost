@@ -63,6 +63,9 @@ switches:
   - name: aux_hint
     reset: 0
     states: [ 辅码提示关, 辅码提示开 ]
+  - name: prediction
+    reset: 1
+    states: [ 联想关, 联想开 ]
 
 # 输入引擎
 engine:
@@ -72,6 +75,7 @@ engine:
     - ascii_composer
     - lua_processor@*aux_lookup_filter*char_processor  # 逐字辅筛
     - recognizer
+    - predictor
     - key_binder
     - speller
     - punctuator
@@ -86,6 +90,7 @@ engine:
     - punct_segmentor
     - fallback_segmentor
   translators:
+    - predict_translator
     - punct_translator
     - table_translator@frost_aux       # ` single-char aux lookup
     - script_translator
@@ -122,15 +127,15 @@ grammar:
 
 # Lua 配置: 日期、时间、星期、ISO 8601、时间戳的触发关键字
 date_translator:
-  date: date            # 日期： 2022-11-29
-  time: time            # 时间： 18:13
-  week: week            # 星期： 星期二
-  datetime: datetime    # ISO 8601： 2022-11-29T18:13:11+08:00
-  timestamp: timestamp  # 时间戳： 1669716794
+  date: /rq             # 日期：2022-11-29
+  week: /xq             # 星期：星期二
+  datetime: /sj         # 日期时间：2022-11-29 18:13:11
+  timestamp: /ts        # 时间戳：1669716794
+  jq: /jq               # 24 节气；今天的节气、未来节气优先，已过节气排后
 
 
 # Lua 配置：农历的触发关键字
-lunar: lunar  # 农历： 二〇二三年冬月二十 癸卯年（兔）冬月二十
+lunar: /nl      # 农历： 二〇二三年冬月二十 癸卯年（兔）冬月二十
 
 
 # Lua 配置：为 corrector 格式化 comment，占位符为 {comment}
@@ -353,6 +358,7 @@ recognizer:
     number: "^R[0-9]+[.]?[0-9]*"        # 脚本将自动获取第 2 个字符 R 作为触发前缀，响应 lua_translator@*number_translator，数字金额大写
     gregorian_to_lunar: "^N[0-9]{1,8}"  # 脚本将自动获取第 2 个字符 N 作为触发前缀，响应 lua_translator@*lunar，公历转农历，输入 N20240115 得到「二〇二三年腊月初五」
     calculator: "^V.*$"                 # 仅大写 V 进入计算器，避免吞掉小鹤 v 声母
+    date_time: "^/(rq|sj|jq|xq|ts|nl)$"  # 裸关键词必须作为完整段交给 date_translator
 
 # 皮肤计算器入口显式使用 V；calculator.lua 也接受小写 v。
 calculator:
@@ -362,6 +368,11 @@ calculator:
 hint_cycle:
   option: double_pinyin_hint
   legacy_option: flypy_hint
+
+predictor:
+  db: predict.db
+  max_candidates: 4
+  max_iterations: 1
 
 # 从 default 继承快捷键
 key_binder:

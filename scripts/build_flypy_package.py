@@ -48,6 +48,7 @@ ROOT_RUNTIME = [
     "radical_pinyin_algebra.yaml",
     "symbols_v.yaml",
     "zh-moqi.gram",
+    "predict.db",
     "LICENSE",
 ]
 LUA_AUX_DATA = "lua/aux_code/moqi_aux_code.txt"
@@ -257,12 +258,69 @@ def patch_target_schema(text: str) -> str:
             anchor + "\n    - lua_filter@*aux_lookup_filter*comment_filter",
             1,
         )
+    if "    - predictor\n" not in text:
+        if "    - key_binder\n" not in text:
+            fail(f"{TARGET_SCHEMA} 找不到 key_binder processor 位置")
+        text = text.replace(
+            "    - key_binder\n",
+            "    - predictor\n    - key_binder\n",
+            1,
+        )
+    if "    - predict_translator\n" not in text:
+        if "    - punct_translator\n" not in text:
+            fail(f"{TARGET_SCHEMA} 找不到 punct_translator 位置")
+        text = text.replace(
+            "    - punct_translator\n",
+            "    - predict_translator\n    - punct_translator\n",
+            1,
+        )
+    if "name: prediction" not in text:
+        if "# 输入引擎\n" not in text:
+            fail(f"{TARGET_SCHEMA} 找不到输入引擎位置")
+        text = text.replace(
+            "# 输入引擎\n",
+            "  - name: prediction\n"
+            "    reset: 1\n"
+            "    states: [ 联想关, 联想开 ]\n\n"
+            "# 输入引擎\n",
+            1,
+        )
     text = re.sub(
         r'(?m)^\s*calculator:\s*"\^\[Vv\]\.\*\$".*$',
         '    calculator: "^V.*$"                 # 仅大写 V 进入计算器',
         text,
         count=1,
     )
+    # 白霜日期命令统一使用斜杠入口；/sj 输出 YYYY-MM-DD HH:MM:SS。
+    # 旧版裸关键词配置只用于兜底修复，最终必须为 /rq /sj /jq /xq /ts /nl。
+    text = re.sub(
+        r"(?m)^date_translator:\n.*?(?=\n\n)",
+        "date_translator:\n"
+        "  date: /rq             # 日期：2022-11-29\n"
+        "  week: /xq             # 星期：星期二\n"
+        "  datetime: /sj         # 日期时间：2022-11-29 18:13:11\n"
+        "  timestamp: /ts        # 时间戳：1669716794\n"
+        "  jq: /jq               # 24 节气；今天的节气、未来节气优先，已过节气排后",
+        text,
+        count=1,
+    )
+    text = re.sub(r"(?m)^lunar:\s*.*$", "lunar: /nl      # 农历： 二〇二三年冬月二十 癸卯年（兔）冬月二十", text, count=1)
+    for needle in ("date: /rq", "datetime: /sj", "lunar: /nl"):
+        if needle not in text:
+            fail(f"{TARGET_SCHEMA} 缺少斜杠命令配置: {needle}")
+    date_pattern = '    date_time: "^/(rq|sj|jq|xq|ts|nl)$"'
+    if date_pattern not in text:
+        anchor = '    calculator: "^V.*$"'
+        if anchor not in text:
+            fail(f"{TARGET_SCHEMA} 找不到 calculator recognizer 位置")
+        end = text.find("\n", text.find(anchor))
+        text = (
+            text[:end]
+            + "\n"
+            + date_pattern
+            + "  # 裸关键词必须作为完整段交给 date_translator"
+            + text[end:]
+        )
     if "calculator:\n  trigger: V" not in text:
         text = text.replace(
             "# 从 default 继承快捷键",
@@ -277,6 +335,18 @@ def patch_target_schema(text: str) -> str:
             "hint_cycle:\n"
             "  option: double_pinyin_hint\n"
             "  legacy_option: flypy_hint\n\n"
+            "# 从 default 继承快捷键",
+            1,
+        )
+    if "predictor:\n  db: predict.db" not in text:
+        if "# 从 default 继承快捷键" not in text:
+            fail(f"{TARGET_SCHEMA} 找不到 predictor 配置插入位置")
+        text = text.replace(
+            "# 从 default 继承快捷键",
+            "predictor:\n"
+            "  db: predict.db\n"
+            "  max_candidates: 4\n"
+            "  max_iterations: 1\n\n"
             "# 从 default 继承快捷键",
             1,
         )
@@ -414,6 +484,7 @@ def build(source: Path, output: Path, preserve: Path | None) -> None:
                 "lua/aux_code/moqi_aux_code.txt",
                 "custom_phrase.txt",
                 "zh-moqi.gram",
+                "predict.db",
             }
             missing = sorted(required - names)
             if missing:
@@ -434,6 +505,15 @@ def build(source: Path, output: Path, preserve: Path | None) -> None:
                 fail("精简包没有应用 raw Flypy 预编辑补丁")
             if 'calculator: "^V.*$"' not in target:
                 fail("精简包 calculator recognizer 不是大写 V 边界")
+            if 'date_time: "^/(rq|sj|jq|xq|ts|nl)$"' not in target:
+                fail("精简包缺少斜杠日期时间 recognizer")
+            for needle in ("date: /rq", "datetime: /sj", "jq: /jq", "lunar: /nl"):
+                if needle not in target:
+                    fail(f"精简包缺少斜杠命令配置: {needle}")
+            if "    - predictor\n" not in target or "    - predict_translator\n" not in target:
+                fail("精简包没有接入 librime-predict 组件")
+            if "name: prediction" not in target or "predictor:\n  db: predict.db" not in target:
+                fail("精简包缺少 prediction 开关或 predict.db 配置")
             for dependency in ("melt_eng.schema.yaml", "radical_pinyin.schema.yaml"):
                 dependency_text = archive.read(dependency).decode("utf-8")
                 if dependency_text.count("algebra_flypy:") != 1:
