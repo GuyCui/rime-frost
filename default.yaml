@@ -8,9 +8,8 @@ config_version: '0.51'
 
 # 方案列表
 schema_list:
-  # 这个 Hamster3 包默认只启用与舒服皮肤匹配的小鹤双拼；其它 Frost
-  # schema 文件仍随包保留，需要时可把它们追加回列表。
-  - schema: rime_frost_double_pinyin_flypy    # 白霜小鹤双拼
+  # 精简包默认只启用 26 键白霜小鹤双拼。
+  - schema: rime_frost_double_pinyin_flypy
 
 
 # 菜单
@@ -37,6 +36,7 @@ switcher:
     - mars
     - ascii_punct
     - pin_cand
+    - aux_hint
   fold_options: true            # 呼出时是否折叠，多方案时建议折叠 true ，一个方案建议展开 false
   abbreviate_options: true      # 折叠时是否缩写选项
   option_list_separator: ' / '  # 折叠时的选项分隔符

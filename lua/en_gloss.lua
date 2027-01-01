@@ -18,7 +18,26 @@
 
 local M = {}
 
-local dicts = nil -- 整个进程只解析一次
+-- 两个方向分别懒加载：日常中文输入不需要把英译中表也放进内存。
+local function new_cache()
+    return {
+    zh2en = nil,
+    en2zh = nil,
+    en2zh_lower = nil,
+    zh_count = 0,
+    en_count = 0,
+    }
+end
+local caches = {}
+local instance_counts = {}
+
+local function clear_cache(cache)
+    cache.zh2en = nil
+    cache.en2zh = nil
+    cache.en2zh_lower = nil
+    cache.zh_count = 0
+    cache.en_count = 0
+end
 
 local NBSP = '\194\160' -- U+00A0，opencc 词表里用来分隔多个释义
 
@@ -48,8 +67,8 @@ local function load_dict(path, out)
     end
     local count = 0
     for line in file:lines() do
-        -- 表头注释行以 - 开头
-        if line ~= '' and line:sub(1, 1) ~= '-' then
+        -- 表头注释行以连续 -- 开头；保留合法的连字符词条，如 -foo。
+        if line ~= '' and line:sub(1, 2) ~= '--' then
             local key, value = line:match('^([^\t]+)\t(.+)$')
             if key then
                 local gloss = make_gloss(key, value)
@@ -64,25 +83,64 @@ local function load_dict(path, out)
     return count
 end
 
-local function load_all()
-    if dicts then
-        return dicts
-    end
+local function data_dir()
     local dir = rime_api.get_user_data_dir()
-    local zh2en, en2zh = {}, {}
-    local n1 = load_dict(dir .. '/opencc/chinese_english.txt', zh2en)
-    local n2 = load_dict(dir .. '/opencc/english_chinese.txt', en2zh)
-    if n1 == 0 and rime_api.get_shared_data_dir then
-        n1 = load_dict(rime_api.get_shared_data_dir() .. '/opencc/chinese_english.txt', zh2en)
-        n2 = load_dict(rime_api.get_shared_data_dir() .. '/opencc/english_chinese.txt', en2zh)
+    return dir, rime_api.get_shared_data_dir and rime_api.get_shared_data_dir() or nil
+end
+
+local function load_direction(kind, cache)
+    if kind == 'zh2en' and cache.zh2en then
+        return cache.zh2en
     end
-    -- 英文词条大小写不敏感：Hello / hello / HELLO 都能查
-    local en2zh_lower = {}
-    for key, value in pairs(en2zh) do
-        en2zh_lower[key:lower()] = value
+    if kind == 'en2zh' and cache.en2zh then
+        return cache.en2zh
     end
-    dicts = { zh2en = zh2en, en2zh = en2zh, en2zh_lower = en2zh_lower, count = n1 + n2 }
-    return dicts
+
+    local filename = kind == 'zh2en' and 'chinese_english.txt' or 'english_chinese.txt'
+    local dir, shared = cache.dir, cache.shared
+    local out = {}
+    local count = load_dict(dir .. '/opencc/' .. filename, out)
+    if count == 0 and shared then
+        count = load_dict(shared .. '/opencc/' .. filename, out)
+    end
+
+    if kind == 'zh2en' then
+        cache.zh2en = out
+        cache.zh_count = count
+    else
+        cache.en2zh = out
+        cache.en_count = count
+        -- lower 索引继续延迟到 exact/folded key 都未命中时构建。
+        cache.en2zh_lower = nil
+    end
+    return out
+end
+
+local function build_lower_index(out, cache)
+    -- 英文词条大小写不敏感：Hello / hello / HELLO 都能查。
+    local lower = {}
+    local collision = false
+    for key, value in pairs(out) do
+        local folded = key:lower()
+        -- 全小写键已经能直接 exact 命中，不再复制一份 key。
+        -- 若词表同时存在大小写版本，优先保留 exact 的全小写词条。
+        if key ~= folded and out[folded] == nil then
+            if lower[folded] ~= nil then
+                collision = true
+                break
+            end
+            lower[folded] = value
+        end
+    end
+    -- 词表出现大小写折叠冲突时保留旧版全量回退语义，避免静默改候选。
+    if collision then
+        lower = {}
+        for key, value in pairs(out) do
+            lower[key:lower()] = value
+        end
+    end
+    cache.en2zh_lower = lower
+    return lower
 end
 
 local function truncate(text, max_len)
@@ -96,45 +154,94 @@ local function truncate(text, max_len)
     return text:sub(1, cut - 1) .. '…'
 end
 
+local function contains_han(text)
+    for _, codepoint in utf8.codes(text) do
+        if (codepoint >= 0x3400 and codepoint <= 0x4DBF)
+            or (codepoint >= 0x4E00 and codepoint <= 0x9FFF)
+            or (codepoint >= 0x20000 and codepoint <= 0x323AF) then
+            return true
+        end
+    end
+    return false
+end
+
 function M.init(env)
     local config = env.engine.schema.config
     env.name_space = env.name_space:gsub('^*', '')
-    M.max_len = config:get_int(env.name_space .. '/max_len') or 32
+    env.max_len = config:get_int(env.name_space .. '/max_len') or 32
     local flag = config:get_bool(env.name_space .. '/translate_english')
-    M.translate_english = (flag == nil) and true or flag
-    M.prefix = config:get_string(env.name_space .. '/prefix') or ' 〔'
-    M.suffix = config:get_string(env.name_space .. '/suffix') or '〕'
-    M.first_only = config:get_bool(env.name_space .. '/first_only') or false
-    M.d = load_all()
-    -- 词表缺失时不要每条候选都去查空表
-    M.enabled = M.d.count > 0
+    env.translate_english = (flag == nil) and true or flag
+    env.prefix = config:get_string(env.name_space .. '/prefix') or ' 〔'
+    env.suffix = config:get_string(env.name_space .. '/suffix') or '〕'
+    env.first_only = config:get_bool(env.name_space .. '/first_only') or false
+    -- 释义开关关闭时不解析两张大词表；首次真正启用时再按方向懒加载。
+    if not env._en_gloss_registered then
+        local dir, shared = data_dir()
+        env.cache_key = dir .. '\0' .. (shared or '')
+        env.cache = caches[env.cache_key]
+        if not env.cache then
+            env.cache = new_cache()
+            env.cache.dir = dir
+            env.cache.shared = shared
+            caches[env.cache_key] = env.cache
+        end
+        instance_counts[env.cache_key] = (instance_counts[env.cache_key] or 0) + 1
+        env._en_gloss_registered = true
+    end
+end
+
+function M.fini(env)
+    if env._en_gloss_registered then
+        local count = (instance_counts[env.cache_key] or 1) - 1
+        instance_counts[env.cache_key] = count
+        env._en_gloss_registered = false
+        if count <= 0 then
+            instance_counts[env.cache_key] = nil
+            caches[env.cache_key] = nil
+            clear_cache(env.cache)
+        end
+    end
 end
 
 function M.func(input, env)
-    if not M.enabled or not env.engine.context:get_option('chinese_english') then
+    if not env.engine.context:get_option('chinese_english') then
+        if (instance_counts[env.cache_key] or 1) <= 1 then
+            clear_cache(env.cache)
+        end
         for cand in input:iter() do
             yield(cand)
         end
         return
     end
-    local zh2en, en2zh, en2zh_lower = M.d.zh2en, M.d.en2zh, M.d.en2zh_lower
     local index = 0
     for cand in input:iter() do
         index = index + 1
         local text = cand.text
         local gloss
-        if not (M.first_only and index > 1) then
-            gloss = zh2en[text]
-            if not gloss and M.translate_english then
-                gloss = en2zh[text]
-                if not gloss and text:match('^%a') then
-                    gloss = en2zh_lower[text:lower()]
+        if not (env.first_only and index > 1) then
+            -- 中文候选只加载中→英表；英文候选需要英→中表。
+            if not contains_han(text) and text:match('%a') then
+                if env.translate_english then
+                    local en2zh = load_direction('en2zh', env.cache)
+                    gloss = en2zh[text]
+                    if not gloss then
+                        local folded = text:lower()
+                        -- 先复用词表里的全小写 exact key，再查稀疏大小写索引。
+                        gloss = en2zh[folded]
+                        if not gloss then
+                            local lower = env.cache.en2zh_lower or build_lower_index(en2zh, env.cache)
+                            gloss = lower[folded]
+                        end
+                    end
                 end
+            else
+                local zh2en = load_direction('zh2en', env.cache)
+                gloss = zh2en[text]
             end
         end
         if gloss then
             -- 用前后缀把释义和候选词隔开，避免糊成一串
-            local decorated = M.prefix .. truncate(gloss, M.max_len) .. M.suffix
+            local decorated = env.prefix .. truncate(gloss, env.max_len) .. env.suffix
             local comment = cand.comment or ''
             if comment == '' then
                 cand.comment = decorated

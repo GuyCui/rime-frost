@@ -60,6 +60,9 @@ switches:
   - name: pin_cand
     reset: 1
     states: [ 固顶关, 固顶开 ]
+  - name: aux_hint
+    reset: 0
+    states: [ 辅码提示关, 辅码提示开 ]
 
 # 输入引擎
 engine:
@@ -110,6 +113,7 @@ engine:
     - lua_filter@*en_gloss                          # 单词翻译：释义写进候选注释
     - simplifier@traditionalize                     # 简繁切换
     - simplifier@mars                               #火星文
+    - lua_filter@*aux_lookup_filter*comment_filter   #可选墨奇辅码提示
     - uniquifier                                    # 去重
 
 grammar:
@@ -221,6 +225,7 @@ translator:
   # 仅移除音节间的自动空格，预编辑区保留连续小鹤码（例如 nihc），不展开成 nihao。
   # speller.delimiter 仍保留内部音节分界；手工输入的单引号仍可用于消歧。
   # Shift+Enter 提交原始编码时也会得到连续小鹤码；候选读音注释不受影响。
+  # 保留连续原始小鹤码，移除 Rime 自动音节空格。
   preedit_format:
     - "xform/[ ]+//"
 

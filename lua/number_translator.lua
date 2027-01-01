@@ -1,4 +1,4 @@
-﻿-- 来源 https://github.com/yanhuacuo/98wubi-tables > http://98wb.ysepan.com/
+-- 来源 https://github.com/yanhuacuo/98wubi-tables > http://98wb.ysepan.com/
 -- 数字、金额大写
 -- 触发前缀默认为 recognizer/patterns/number 的第 2 个字符，即 R
 
@@ -8,21 +8,26 @@ local function splitNumPart(str)
     return part
 end
 
-local function GetPreciseDecimal(nNum, n)
-    if type(nNum) ~= "number" then nNum = tonumber(nNum) end
-    n = n or 0;
-    n = math.floor(n)
-    if n < 0 then n = 0 end
-    local nDecimal = 10 ^ n
-    local nTemp = math.floor(nNum * nDecimal);
-    local nRet = nTemp / nDecimal;
-    return nRet;
-end
+local LOWER_DIGIT_UNIT = { "", "十", "百", "千" }
+local UPPER_DIGIT_UNIT = { "", "拾", "佰", "仟" }
+local LOWER_FIGURE = { "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
+local UPPER_FIGURE = { "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
+local LOWER_LARGE_UNIT = { "万", "亿" }
+local UPPER_LARGE_UNIT = { "萬", "億" }
+local LOWER_POINT_FIGURE = { "〇", "一", "十", "点" }
+local UPPER_POINT_FIGURE = { "零", "壹", "拾", "点" }
+local LOWER_CURRENCY_FIGURE = { "〇", "一", "十", "元" }
+local UPPER_CURRENCY_FIGURE = { "零", "壹", "拾", "元" }
+local LOWER_INTEGER_FIGURE = { "〇", "一", "十", "" }
+local UPPER_INTEGER_FIGURE = { "零", "壹", "拾", "" }
+local DECIMAL_UNIT = { [1] = "角", [2] = "分", [3] = "厘", [4] = "毫" }
+local LOWER_DECIMAL_FIGURE = { [0] = "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
+local UPPER_DECIMAL_FIGURE = { [0] = "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
 
 local function decimal_func(str, posMap, valMap)
     local dec
-    posMap = posMap or { [1] = "角", [2] = "分", [3] = "厘", [4] = "毫" }
-    valMap = valMap or { [0] = "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
+    posMap = posMap or DECIMAL_UNIT
+    valMap = valMap or UPPER_DECIMAL_FIGURE
     if #str > 4 then dec = string.sub(tostring(str), 1, 4) else dec = tostring(str) end
     dec = string.gsub(dec, "0+$", "")
 
@@ -42,11 +47,10 @@ local function formatNum(num, t)
     local digitUnit, wordFigure
     local result = ""
     num = tostring(num)
-    if tonumber(t) < 1 then digitUnit = { "", "十", "百", "千" } else digitUnit = { "", "拾", "佰", "仟" } end
     if tonumber(t) < 1 then
-        wordFigure = { "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
+        digitUnit, wordFigure = LOWER_DIGIT_UNIT, LOWER_FIGURE
     else
-        wordFigure = { "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
+        digitUnit, wordFigure = UPPER_DIGIT_UNIT, UPPER_FIGURE
     end
     if string.len(num) > 4 or tonumber(num) == 0 then return wordFigure[1] end
     local lens = string.len(num)
@@ -66,11 +70,11 @@ local function number2cnChar(num, flag, digitUnit, wordFigure) --flag=0中文小
     local result = ""
 
     if tonumber(flag) < 1 then
-        digitUnit = digitUnit or { [1] = "万", [2] = "亿" }
-        wordFigure = wordFigure or { [1] = "〇", [2] = "一", [3] = "十", [4] = "元" }
+        digitUnit = digitUnit or LOWER_LARGE_UNIT
+        wordFigure = wordFigure or LOWER_CURRENCY_FIGURE
     else
-        digitUnit = digitUnit or { [1] = "万", [2] = "亿" }
-        wordFigure = wordFigure or { [1] = "零", [2] = "壹", [3] = "拾", [4] = "元" }
+        digitUnit = digitUnit or UPPER_LARGE_UNIT
+        wordFigure = wordFigure or UPPER_CURRENCY_FIGURE
     end
     local lens = string.len(num)
     if lens < 5 then
@@ -100,9 +104,9 @@ local function number2zh(num, t)
     local result, wordFigure
     result = ""
     if tonumber(t) < 1 then
-        wordFigure = { "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }
+        wordFigure = LOWER_FIGURE
     else
-        wordFigure = { "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" }
+        wordFigure = UPPER_FIGURE
     end
     if tostring(num) == nil then return "" end
     for pos = 1, string.len(num) do
@@ -117,22 +121,20 @@ local function number_translatorFunc(num)
     local result = {}
     if numberPart.dot ~= "" then
         table.insert(result,
-            { number2cnChar(numberPart.int, 0, { "万", "亿" }, { "〇", "一", "十", "点" }) .. number2zh(numberPart.dec, 0),
+            { number2cnChar(numberPart.int, 0, LOWER_LARGE_UNIT, LOWER_POINT_FIGURE) .. number2zh(numberPart.dec, 0),
                 "〔数字小写〕" })
         table.insert(result,
-            { number2cnChar(numberPart.int, 1, { "萬", "億" }, { "〇", "一", "十", "点" }) .. number2zh(numberPart.dec, 1),
+            { number2cnChar(numberPart.int, 1, UPPER_LARGE_UNIT, UPPER_POINT_FIGURE) .. number2zh(numberPart.dec, 1),
                 "〔数字大写〕" })
     else
-        table.insert(result, { number2cnChar(numberPart.int, 0, { "万", "亿" }, { "〇", "一", "十", "" }), "〔数字小写〕" })
-        table.insert(result, { number2cnChar(numberPart.int, 1, { "萬", "億" }, { "零", "壹", "拾", "" }), "〔数字大写〕" })
+        table.insert(result, { number2cnChar(numberPart.int, 0, LOWER_LARGE_UNIT, LOWER_INTEGER_FIGURE), "〔数字小写〕" })
+        table.insert(result, { number2cnChar(numberPart.int, 1, UPPER_LARGE_UNIT, UPPER_INTEGER_FIGURE), "〔数字大写〕" })
     end
     table.insert(result,
-        { number2cnChar(numberPart.int, 0) ..
-        decimal_func(numberPart.dec, { [1] = "角", [2] = "分", [3] = "厘", [4] = "毫" },
-            { [0] = "〇", "一", "二", "三", "四", "五", "六", "七", "八", "九" }), "〔金额小写〕" })
+        { number2cnChar(numberPart.int, 0) .. decimal_func(numberPart.dec, DECIMAL_UNIT, LOWER_DECIMAL_FIGURE), "〔金额小写〕" })
 
     local number2cnCharInt = number2cnChar(numberPart.int, 1)
-    local number2cnCharDec = decimal_func(numberPart.dec, { [1] = "角", [2] = "分", [3] = "厘", [4] = "毫" }, { [0] = "零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖" })
+    local number2cnCharDec = decimal_func(numberPart.dec, DECIMAL_UNIT, UPPER_DECIMAL_FIGURE)
     if string.len(numberPart.int) > 4 and number2cnCharInt:find('^拾[壹贰叁肆伍陆柒捌玖]?') and number2cnCharInt:find('[万亿]')  then -- 简易地规避 utf8 匹配问题
         local number2cnCharInt_var = number2cnCharInt:gsub('^拾', '壹拾')
         table.insert(result, { number2cnCharInt_var .. number2cnCharDec , "〔金额大写〕"})
@@ -147,7 +149,7 @@ local function number_translator(input, seg, env)
     -- 获取 recognizer/patterns/number 的第 2 个字符作为触发前缀
     env.number_keyword = env.number_keyword or
         env.engine.schema.config:get_string('recognizer/patterns/number'):sub(2, 2)
-    local str, num, numberPart
+    local str, numberPart
     if env.number_keyword ~= '' and input:sub(1, 1) == env.number_keyword then
         str = string.gsub(input, "^(%a+)", "")
         numberPart = number_translatorFunc(str)

@@ -6,6 +6,8 @@
 2. 小鹤双拼 schema 显式接入 `lua_processor@*hint_cycle`，声明 `double_pinyin_hint` 开关，并显式声明 `calculator.trigger: V`。Frost 自带 `lua/calculator.lua`，因此舒服皮肤工具集里的 `V` 入口会进入同一套计算器：数字、`.`、`+ - * /` 在计算器模式下按 Rime 字符输入。
 3. 小鹤双拼预编辑区保留连续原始码，例如输入 `nihc` 显示 `nihc`，不展开为 `nihao`，也不显示自动音节空格。内部仍保留 Rime 音节 delimiter，手动单引号分隔也可用；候选注释/纠错配置不变。`Shift+Enter` 提交原始码时也得到连续小鹤码。
 
+4. 可选的 `aux_hint` 开关用于学习墨奇辅助码。默认关闭；在方案开关中打开「辅码提示」后，候选注释会追加 `你 〔rx〕`、`事实 〔gy bd〕` 这类提示。它复用现有墨奇辅码表，不改变候选排序；关闭开关后不加载辅码表，普通输入也不会产生辅码提示。
+
 ## 导入
 
 把这个 ZIP 放进 Hamster3 的 Rime 用户目录后部署，在方案列表选择 **白霜小鹤双拼**（`rime_frost_double_pinyin_flypy`）。皮肤使用同目录的 `舒服·小鹤双拼动态提示.cskin`，导入后选择它。
