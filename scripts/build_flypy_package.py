@@ -157,6 +157,11 @@ def patch_default(text: str) -> str:
     patched, count = re.subn(pattern, replacement, text, count=1)
     if count != 1:
         fail("default.yaml 找不到 schema_list 区块")
+    if "    - aux_hint\n" not in patched:
+        anchor = "    - pin_cand\n"
+        if anchor not in patched:
+            fail("default.yaml 找不到 save_options/pin_cand 位置")
+        patched = patched.replace(anchor, anchor + "    - aux_hint\n", 1)
     return patched
 
 
@@ -230,6 +235,26 @@ def patch_target_schema(text: str) -> str:
                 "    states: [ 韵母提示关, 韵母提示开 ]\n"
                 "  - name: traditionalization\n"
             ),
+            1,
+        )
+    if "name: aux_hint" not in text:
+        text = text.replace(
+            "  - name: traditionalization\n",
+            (
+                "  - name: aux_hint\n"
+                "    reset: 0\n"
+                "    states: [ 辅码提示关, 辅码提示开 ]\n"
+                "  - name: traditionalization\n"
+            ),
+            1,
+        )
+    if "lua_filter@*aux_lookup_filter*comment_filter" not in text:
+        anchor = "    - simplifier@mars"
+        if anchor not in text:
+            fail(f"{TARGET_SCHEMA} 找不到 mars filter 位置")
+        text = text.replace(
+            anchor,
+            anchor + "\n    - lua_filter@*aux_lookup_filter*comment_filter",
             1,
         )
     text = re.sub(
