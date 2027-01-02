@@ -45,7 +45,7 @@ python3 scripts/build_flypy_package.py \
 
 - 符号 /fh 更多符号详见 <https://github.com/gaboolic/rime-frost/blob/master/symbols_v.yaml>
 - 带调韵母 /a /e /u 等
-- 日期/时间统一用斜杠命令：`/rq` 日期、`/sj` 日期时间（`YYYY-MM-DD HH:MM:SS`）、`/jq` 24 节气、`/xq` 星期、`/ts` 时间戳、`/nl` 农历；旧的无斜杠关键词不再作为日期入口
+- 日期/时间统一用斜杠命令：`/rq` 日期、`/sj` 日期时间（首位 `YYYY-MM-DD HH:MM:SS`，另有中文日期、斜线日期、点号日期和“时分秒”可读格式）、`/jq` 24 节气、`/xq` 星期、`/ts` 时间戳、`/nl` 农历；旧的无斜杠关键词不再作为日期入口，`/sj` 不输出带 `T`、时区偏移的 ISO 字符串
 - 上屏联想：内置 LufsX 固定联想库 `predict.db`，通过 `librime-predict` 的 `predictor` / `predict_translator` 工作；默认开启，方案开关里可切「联想关 / 联想开」。上屏「北京」后会给出「地铁、天气、出差、旅游」等固定联想词，最多 4 个、连续 1 轮。
 - 开启句中任意辅助码 ` 使用说明：[句中任意辅助码](/lua/aux_lookup_filter.lua)  拆分说明：[墨奇辅助码拆分说明](https://moqiyinxing.chunqiujinjing.com/index/mo-qi-yin-xing-shuo-ming/fu-zhu-ma-shuo-ming/mo-qi-ma-chai-fen-shuo-ming)
   ![alt text](others/img/input-liuxingyusamantianji.gif)

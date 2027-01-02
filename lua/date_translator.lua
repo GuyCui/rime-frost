@@ -81,8 +81,19 @@ function M.func(input, seg, env)
         yield_cand(seg, os.date('%Y年%m月%d日', now):gsub('年0', '年'):gsub('月0', '月'))
 
     elseif input == env.datetime then
-        -- 用户指定格式：YYYY-MM-DD HH:MM:SS
-        yield_cand(seg, os.date('%Y-%m-%d %H:%M:%S', os.time()))
+        -- 首位使用普通人最容易阅读的格式；其它候选也保持可读，
+        -- 不输出 ISO 8601 的 T、时区和偏移量串。
+        local now = os.time()
+        local year = os.date('%Y', now)
+        local month = tonumber(os.date('%m', now))
+        local day = tonumber(os.date('%d', now))
+        local clock = os.date('%H:%M:%S', now)
+        yield_cand(seg, os.date('%Y-%m-%d %H:%M:%S', now))
+        yield_cand(seg, string.format('%s年%d月%d日 %s', year, month, day, clock))
+        yield_cand(seg, os.date('%Y/%m/%d %H:%M:%S', now))
+        yield_cand(seg, os.date('%Y.%m.%d %H:%M:%S', now))
+        yield_cand(seg, string.format('%s年%d月%d日 %s', year, month, day,
+            os.date('%H点%M分%S秒', now)))
 
     elseif input == env.week then
         local text = week_tab[tonumber(os.date('%w', os.time()) + 1)]
