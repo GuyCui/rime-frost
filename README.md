@@ -46,7 +46,7 @@ python3 scripts/build_flypy_package.py \
 - 符号 /fh 更多符号详见 <https://github.com/gaboolic/rime-frost/blob/master/symbols_v.yaml>
 - 带调韵母 /a /e /u 等
 - 日期/时间统一用斜杠命令：`/rq` 日期、`/sj` 日期时间（首位 `YYYY-MM-DD HH:MM:SS`，另有中文日期、斜线日期、点号日期和“时分秒”可读格式）、`/jq` 24 节气、`/xq` 星期、`/ts` 时间戳、`/nl` 农历；旧的无斜杠关键词不再作为日期入口，`/sj` 不输出带 `T`、时区偏移的 ISO 字符串
-- 上屏联想：内置 LufsX 固定联想库 `predict.db`，通过 `librime-predict` 的 `predictor` / `predict_translator` 工作；默认开启，方案开关里可切「联想关 / 联想开」。上屏「北京」后会给出「地铁、天气、出差、旅游」等固定联想词，最多 4 个、连续 1 轮。
+- 上屏联想：内置 LufsX 固定联想库 `predict.db`，通过 `librime-predict` 的 `predictor` / `predict_translator` 按最近上屏内容匹配；默认开启，方案开关里可切「联想关 / 联想开」。例如上屏「北京」会给出「地铁、天气、出差、旅游」，上屏「中国」「苹果」「天气」「地铁」也会分别返回各自的联想候选，最多 4 个、连续 1 轮。北京只是示例，不是代码硬编码；当前库是静态映射，未收录的新词不会自动学习生成联想。
 - 开启句中任意辅助码 ` 使用说明：[句中任意辅助码](/lua/aux_lookup_filter.lua)  拆分说明：[墨奇辅助码拆分说明](https://moqiyinxing.chunqiujinjing.com/index/mo-qi-yin-xing-shuo-ming/fu-zhu-ma-shuo-ming/mo-qi-ma-chai-fen-shuo-ming)
   ![alt text](others/img/input-liuxingyusamantianji.gif)
 - **逐字辅筛**：先打完整小鹤双拼码，再按两次反引号。比如输入 ``` liyi``w ```，选「立」后不立即上屏；直接按 `c` 再选「艺」，最后一起上屏「立艺」。每字可加一到两位辅码，退格先删辅码，再退出逐字模式。单反引号的整句辅筛不变。
